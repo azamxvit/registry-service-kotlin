@@ -9,66 +9,114 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.navigation.compose.*
-import org.example.animeapp.model.AnimeUi
-import org.example.animeapp.model.CharacterUi
-import org.example.animeapp.network.api.ApiClient
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import org.example.animeapp.ui.CatalogScreen
 import org.example.animeapp.ui.CharactersScreen
 import org.example.animeapp.ui.HomeScreen
+import org.example.animeapp.viewmodel.CatalogViewModel
+import org.example.animeapp.viewmodel.CharactersViewModel
+import org.example.animeapp.viewmodel.TopAnimeViewModel
+
+private const val StartRoute = "home"
+
+private enum class BottomNavTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val iconContentDescription: String,
+) {
+    Home(StartRoute, "Home", Icons.Filled.Home, "Home"),
+    Catalog("catalog", "Catalog", Icons.Filled.List, "Anime catalog"),
+    Characters("characters", "Characters", Icons.Filled.Person, "Top characters"),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AnimeApp() {
+fun AnimeApp(
+    topAnimeViewModel: TopAnimeViewModel,
+    catalogViewModel: CatalogViewModel,
+    charactersViewModel: CharactersViewModel,
+) {
     val navController = rememberNavController()
-    var animeList by remember { mutableStateOf<List<AnimeUi>>(emptyList()) }
-    var characterList by remember { mutableStateOf<List<CharacterUi>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var errorText by remember { mutableStateOf("") }
-
-    LaunchedEffect(Unit) {
-        try {
-            val animeRes = ApiClient.api.getTopAnime()
-            val charRes = ApiClient.api.getTopCharacters()
-            animeList = animeRes.data.map { AnimeUi(it.title, it.images.jpg.image_url, it.genres.take(2).joinToString(", ") { g -> g.name }, it.episodes?.toString() ?: "?", it.year?.toString() ?: "?") }
-            characterList = charRes.data.map { CharacterUi(it.character.name, it.character.images.jpg.image_url) }
-            isLoading = false
-        } catch (e: Exception) {
-            errorText = "Error loading data"
-            isLoading = false
-        }
-    }
+    val animeUiState by topAnimeViewModel.uiState.collectAsState()
 
     val pinkBackground = Color(0xFFFFF1F7)
     val pinkCard = Color(0xFFFFD9E8)
     val pinkStrong = Color(0xFFE91E63)
     val pinkSoft = Color(0xFFF8BBD0)
 
+    val navMuted = Color(0xFF8D7B8E)
+
     Scaffold(
         topBar = { TopAppBar(title = { Text("Anime Pink World", fontWeight = FontWeight.Bold) }) },
         bottomBar = {
-            NavigationBar(containerColor = pinkCard) {
+            NavigationBar(
+                containerColor = pinkCard,
+                contentColor = pinkStrong,
+            ) {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
-                
-                val items = listOf("home" to Icons.Default.Home, "catalog" to Icons.Default.List, "characters" to Icons.Default.Person)
-                items.forEach { (route, icon) ->
+
+                BottomNavTab.entries.forEach { tab ->
                     NavigationBarItem(
-                        selected = currentRoute == route,
-                        onClick = { navController.navigate(route) { popUpTo("home"); launchSingleTop = true } },
-                        icon = { Icon(icon, contentDescription = route) },
-                        label = { Text(route.replaceFirstChar { it.uppercase() }) }
+                        selected = currentRoute == tab.route,
+                        onClick = {
+                            navController.navigate(tab.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                tab.icon,
+                                contentDescription = tab.iconContentDescription,
+                            )
+                        },
+                        label = { Text(tab.label) },
+                        alwaysShowLabel = true,
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = pinkStrong,
+                            selectedTextColor = pinkStrong,
+                            indicatorColor = pinkSoft.copy(alpha = 0.55f),
+                            unselectedIconColor = navMuted,
+                            unselectedTextColor = navMuted,
+                        ),
                     )
                 }
             }
         },
         containerColor = pinkBackground
     ) { padding ->
-        NavHost(navController, "home", Modifier.padding(padding)) {
-            composable("home") { HomeScreen(animeList, isLoading, errorText, pinkStrong, pinkSoft) }
-            composable("catalog") { CatalogScreen(animeList, isLoading, errorText, pinkCard, pinkStrong) }
-            composable("characters") { CharactersScreen(characterList, isLoading, errorText, pinkCard, pinkStrong) }
+        NavHost(navController, StartRoute, Modifier.padding(padding)) {
+            composable(BottomNavTab.Home.route) {
+                HomeScreen(
+                    animeUiState = animeUiState,
+                    pinkStrong = pinkStrong,
+                    pinkSoft = pinkSoft,
+                    onRetry = { topAnimeViewModel.retryTopAnime() },
+                )
+            }
+            composable(BottomNavTab.Catalog.route) {
+                CatalogScreen(
+                    viewModel = catalogViewModel,
+                    pinkStrong = pinkStrong,
+                )
+            }
+            composable(BottomNavTab.Characters.route) {
+                CharactersScreen(
+                    viewModel = charactersViewModel,
+                    pinkStrong = pinkStrong,
+                )
+            }
         }
     }
 }

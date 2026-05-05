@@ -1,27 +1,20 @@
 package org.example.animeapp.network.api
 
-import org.example.animeapp.network.dto.TopAnimeResponse
-import org.example.animeapp.network.dto.TopCharactersResponse
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
+import org.example.animeapp.network.dto.TopAnimeResponseDto
+import org.example.animeapp.network.dto.TopCharactersResponseDto
 import retrofit2.http.GET
 import retrofit2.http.Query
 
 interface JikanApiService {
-    @GET("top/anime")
-    suspend fun getTopAnime(@Query("limit") limit: Int = 15): TopAnimeResponse
+    @GET("v4/top/anime")
+    suspend fun getTopAnime(@Query("limit") limit: Int = 15): TopAnimeResponseDto
 
-    @GET("top/characters")
-    suspend fun getTopCharacters(@Query("limit") limit: Int = 15): TopCharactersResponse
-}
+    @GET("v4/anime")
+    suspend fun searchAnime(
+        @Query("q") query: String,
+        @Query("limit") limit: Int = 24,
+    ): TopAnimeResponseDto
 
-object ApiClient {
-    private const val BASE_URL = "https://api.jikan.moe/v4/"
-    val api: JikanApiService by lazy {
-        Retrofit.Builder()
-            .baseUrl(BASE_URL)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-            .create(JikanApiService::class.java)
-    }
+    @GET("v4/top/characters")
+    suspend fun getTopCharacters(@Query("limit") limit: Int = 15): TopCharactersResponseDto
 }
